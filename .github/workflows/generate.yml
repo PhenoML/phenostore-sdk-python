@@ -36,7 +36,7 @@ jobs:
             tools/uv.lock
       - name: Import upstream spec
         if: github.event_name == 'repository_dispatch'
-        uses: PhenoML/sdk-shared-actions/import-dispatched-openapi-spec@df28be08362bc27ac228f240ee967132501aff7e
+        uses: PhenoML/sdk-shared-actions/import-dispatched-openapi-spec@3130c528d5c14bbb88d864c024175429b869376b
 
       - name: Generate client
         run: make install generate
@@ -47,9 +47,8 @@ jobs:
       - name: Adapt wrapper to generated changes
         id: adapt
         if: steps.compatibility.outcome == 'failure'
-        uses: PhenoML/sdk-shared-actions/adapt-generated-sdk@df28be08362bc27ac228f240ee967132501aff7e
+        uses: PhenoML/sdk-shared-actions/adapt-generated-sdk@3130c528d5c14bbb88d864c024175429b869376b
         with:
-          sdk: python
           federation-rule: fdrl_015y7fnTfQ77N6Rpu2yqKfgW
 
       - name: Verify adapted SDK
@@ -57,8 +56,7 @@ jobs:
         run: make test lint check-generated build
 
       - name: Publish validated SDK changes
-        uses: PhenoML/sdk-shared-actions/publish-sdk-regeneration@df28be08362bc27ac228f240ee967132501aff7e
+        uses: PhenoML/sdk-shared-actions/publish-sdk-regeneration@3130c528d5c14bbb88d864c024175429b869376b
         with:
-          sdk: python
           federation-rule: fdrl_015y7fnTfQ77N6Rpu2yqKfgW
           adapted: ${{ steps.adapt.outcome == 'success' }}

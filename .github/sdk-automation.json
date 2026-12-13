@@ -1,0 +1,34 @@
+{
+  "name": "Python",
+  "upstream": "https://github.com/PhenoML/phenostore",
+  "generated": [
+    "phenostore/gen/*"
+  ],
+  "regeneration": [
+    "api/openapi.yaml"
+  ],
+  "maintenance": [
+    "tools/pyproject.toml",
+    "tools/uv.lock"
+  ],
+  "adaptation": {
+    "include": [
+      "phenostore/*",
+      "examples/*",
+      "README.md",
+      "tests/*"
+    ],
+    "tools": [
+      "make",
+      "uv"
+    ]
+  },
+  "release": {
+    "include": [
+      "phenostore/*",
+      "pyproject.toml",
+      "uv.lock"
+    ],
+    "exclude": []
+  }
+}

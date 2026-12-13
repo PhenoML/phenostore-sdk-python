@@ -61,7 +61,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: Read and follow the instructions in .github/prompts/adapt-to-generated-changes.md
           claude_args: >-
-            --model opus --max-turns 40
+            --model opus --max-turns 40 --permission-mode dontAsk
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(make:*),Bash(uv:*),Bash(git diff:*),Bash(git status:*)"
       - name: Verify adapted SDK
         if: steps.compatibility.outcome == 'failure'
@@ -88,9 +88,9 @@ jobs:
           github_token: ${{ github.token }}
           prompt: Read and follow the instructions in .github/prompts/generate-pr-metadata.md
           claude_args: >-
-            --model claude-sonnet-4-6 --max-turns 10
+            --model claude-sonnet-4-6 --max-turns 10 --permission-mode dontAsk
             --tools "Read,Bash"
-            --allowedTools "Read,Bash(git diff:*),Bash(printenv UPSTREAM_PR_TITLE)"
+            --allowedTools "Read,Bash(git diff --cached),Bash(git diff --cached --stat),Bash(git diff --cached -- *),Bash(printenv UPSTREAM_PR_TITLE)"
             --json-schema '{"type":"object","properties":{"title":{"type":"string"},"summary":{"type":"string"},"changelog":{"type":"array","items":{"type":"string"}},"migration":{"type":"string"}},"required":["title","summary","changelog","migration"],"additionalProperties":false}'
       - name: Open or update regeneration PR
         env:

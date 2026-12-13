@@ -1,5 +1,6 @@
 {
   "name": "Python",
+  "federation_rule_id": "fdrl_015y7fnTfQ77N6Rpu2yqKfgW",
   "generated": [
     "phenostore/gen/*"
   ],

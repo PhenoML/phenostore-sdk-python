@@ -1,0 +1,47 @@
+{
+  "phenostore/gen/client.py": {
+    "generated": true,
+    "adaptable": false,
+    "release": true
+  },
+  "phenostore/client.py": {
+    "generated": false,
+    "adaptable": true,
+    "release": true
+  },
+  "tests/test_client.py": {
+    "generated": false,
+    "adaptable": true,
+    "release": false
+  },
+  "pyproject.toml": {
+    "generated": false,
+    "adaptable": false,
+    "release": true
+  },
+  "uv.lock": {
+    "generated": false,
+    "adaptable": false,
+    "release": true
+  },
+  "tools/uv.lock": {
+    "generated": false,
+    "adaptable": false,
+    "release": false
+  },
+  "openapi-python-client.yaml": {
+    "generated": false,
+    "adaptable": false,
+    "release": false
+  },
+  "api/openapi.yaml": {
+    "generated": false,
+    "adaptable": false,
+    "release": false
+  },
+  ".github/workflows/ci.yml": {
+    "generated": false,
+    "adaptable": false,
+    "release": false
+  }
+}

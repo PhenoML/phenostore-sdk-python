@@ -4,9 +4,6 @@
   "generated": [
     "phenostore/gen/*"
   ],
-  "regeneration": [
-    "api/openapi.yaml"
-  ],
   "maintenance": [
     "tools/pyproject.toml",
     "tools/uv.lock"

@@ -36,7 +36,7 @@ jobs:
             tools/uv.lock
       - name: Import upstream spec
         if: github.event_name == 'repository_dispatch'
-        uses: PhenoML/sdk-shared-actions/import-dispatched-openapi-spec@748078d140db166255da8aa1231c20677b7b7d6d
+        uses: PhenoML/sdk-shared-actions/import-dispatched-openapi-spec@5289db66c663ffce95ebd18e4129493a9d3acaa9
 
       - name: Generate client
         run: make install generate
@@ -47,13 +47,13 @@ jobs:
       - name: Adapt wrapper to generated changes
         id: adapt
         if: steps.compatibility.outcome == 'failure'
-        uses: PhenoML/sdk-shared-actions/adapt-generated-sdk@748078d140db166255da8aa1231c20677b7b7d6d
+        uses: PhenoML/sdk-shared-actions/adapt-generated-sdk@5289db66c663ffce95ebd18e4129493a9d3acaa9
 
       - name: Verify adapted SDK
         if: steps.compatibility.outcome == 'failure'
         run: make test lint check-generated build
 
       - name: Publish validated SDK changes
-        uses: PhenoML/sdk-shared-actions/publish-sdk-regeneration@748078d140db166255da8aa1231c20677b7b7d6d
+        uses: PhenoML/sdk-shared-actions/publish-sdk-regeneration@5289db66c663ffce95ebd18e4129493a9d3acaa9
         with:
           adapted: ${{ steps.adapt.outcome == 'success' }}

@@ -76,7 +76,9 @@ if args[:2] == ["pr", "list"]:
         "GH_TOKEN": "fake-test-token",
         "GITHUB_EVENT_NAME": "repository_dispatch",
         "SPEC_SHA": "deadbeef",
-        "PHENOSTORE_SHA": "deadbeef01234567",
+        "PHENOSTORE_SHA": "deadbeef" * 5,
+        "UPSTREAM_PR_TITLE": "",
+        "PR_METADATA": "",
         "TEST_GH_CALLS": str(calls),
     }
 
@@ -111,6 +113,18 @@ if args[:2] == ["pr", "list"]:
     context = Publishing()
     context.checkout, context.remote = checkout, remote
     return context
+
+
+def metadata(title, **overrides):
+    return json.dumps(
+        {
+            "title": title,
+            "summary": "Update conditional FHIR requests.",
+            "changelog": ["Update how the SDK parses a conditional response."],
+            "migration": "",
+            **overrides,
+        }
+    )
 
 
 def test_no_changes_does_not_push_or_open_a_pr(publishing):
@@ -163,7 +177,9 @@ def test_create_pr_commits_only_generated_changes(publishing, event):
     request = publishing.calls()[-1]
     assert request["args"][:2] == ["pr", "create"]
     assert request["args"][request["args"].index("--head") + 1] == "sdk/regenerate"
-    assert "deadbeef" in request["body"] and "deadbeef01234567" in request["body"]
+    assert "OpenAPI spec identifier `deadbeef`" in request["body"]
+    assert f"https://github.com/PhenoML/phenostore/commit/{'deadbeef' * 5}" in request["body"]
+    assert "--draft" in request["args"]
 
 
 def test_update_existing_pr_and_manual_metadata(publishing):
@@ -171,22 +187,34 @@ def test_update_existing_pr_and_manual_metadata(publishing):
     assert publishing.run().returncode == 0
     git(publishing.checkout, "switch", "main")
     (publishing.checkout / "api/openapi.yaml").write_text("newer spec\n")
-    (publishing.checkout / ".commit-message").write_text("fix: correct response parsing\n")
     result = publishing.run(
-        TEST_PR_NUMBER="42", SPEC_SHA="", PHENOSTORE_SHA="", GITHUB_EVENT_NAME="workflow_dispatch"
+        TEST_PR_NUMBER="42",
+        SPEC_SHA="",
+        PHENOSTORE_SHA="",
+        GITHUB_EVENT_NAME="workflow_dispatch",
+        PR_METADATA=metadata("fix: correct response parsing"),
     )
     assert result.returncode == 0, result.stderr
     assert git(publishing.remote, "show", "sdk/regenerate:api/openapi.yaml") == "newer spec"
     assert sum(entry["args"][:2] == ["pr", "create"] for entry in publishing.calls()) == 1
     request = publishing.calls()[-1]
     assert request["args"][:3] == ["pr", "edit", "42"]
-    assert "manual regeneration" in request["body"]
+    assert "Regenerated from the committed OpenAPI spec." in request["body"]
+    assert "--draft" not in request["args"]
     assert request["args"][request["args"].index("--title") + 1] == (
         "fix: correct response parsing"
     )
     assert git(publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate") == (
         "fix: correct response parsing"
     )
+
+
+def test_fallback_updates_existing_pr_without_changing_draft_status(publishing):
+    publishing.change()
+    result = publishing.run(TEST_PR_NUMBER="42")
+    assert result.returncode == 0, result.stderr
+    assert publishing.calls()[-1]["args"][:3] == ["pr", "edit", "42"]
+    assert "--draft" not in publishing.calls()[-1]["args"]
 
 
 def test_validated_wrapper_adaptations_are_committed(publishing):
@@ -268,25 +296,32 @@ def test_concurrent_branch_update_is_not_overwritten(publishing):
         "chore: refresh generated documentation",
     ],
 )
-def test_classified_title_is_used_for_commit_and_pr(publishing, title):
+def test_classified_metadata_is_used_for_commit_and_pr(publishing, title):
     publishing.change()
     selected = publishing.check()
     assert selected["changed"] == "true"
-    (publishing.checkout / ".commit-message").write_text(title + "\n")
-    result = publishing.run(VALIDATED_TREE=selected["tree"])
+    migration = "Call `update_by_search` with the original arguments." if "feat!:" in title else ""
+    result = publishing.run(
+        VALIDATED_TREE=selected["tree"], PR_METADATA=metadata(title, migration=migration)
+    )
     assert result.returncode == 0, result.stderr
     assert git(publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate") == title
     request = publishing.calls()[-1]
     assert request["args"][request["args"].index("--title") + 1] == title
-    assert "Review the title before merging" in request["body"]
-    assert not (publishing.checkout / ".commit-message").exists()
-    assert ".commit-message" not in git(
-        publishing.remote, "ls-tree", "--name-only", "sdk/regenerate"
+    assert "--draft" not in request["args"]
+    assert "## Summary\n\nUpdate conditional FHIR requests." in request["body"]
+    assert "## Changelog\n\n- Update how the SDK parses a conditional response." in request["body"]
+    assert ("## Migration" in request["body"]) == bool(migration)
+    assert migration in request["body"]
+    assert "- [x] `make test lint check-generated build` on Python 3.11" in request["body"]
+    assert (
+        "Use the reviewed Conventional Commit PR title as the squash commit subject."
+        in request["body"]
     )
 
 
 @pytest.mark.parametrize(
-    "message",
+    "title",
     [
         None,
         "",
@@ -301,54 +336,68 @@ def test_classified_title_is_used_for_commit_and_pr(publishing, title):
         "fix: control\rcharacter",
     ],
 )
-def test_missing_or_invalid_classification_uses_fixed_fallback(publishing, message):
-    publishing.change()
-    if message is not None:
-        (publishing.checkout / ".commit-message").write_text(message)
-    result = publishing.run()
+def test_missing_or_invalid_title_uses_upstream_context_in_draft(publishing, title):
+    (publishing.checkout / "api/openapi.yaml").write_text("document Last-Modified\n")
+    result = publishing.run(
+        PR_METADATA=metadata(title),
+        UPSTREAM_PR_TITLE="docs: describe Last-Modified as an HTTP date",
+    )
     assert result.returncode == 0, result.stderr
-    fallback = "feat: regenerate SDK from upstream OpenAPI spec"
+    fallback = "chore: describe Last-Modified as an HTTP date"
     assert git(publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate") == fallback
     request = publishing.calls()[-1]
     assert request["args"][request["args"].index("--title") + 1] == fallback
-    assert not (publishing.checkout / ".commit-message").exists()
+    assert "--draft" in request["args"]
+    assert "Update the upstream OpenAPI contract bundled with the Python SDK." in request["body"]
+    assert "## Changelog" in request["body"]
+    assert (
+        "Latest upstream change: docs: describe Last-Modified as an HTTP date." in request["body"]
+    )
+    assert "api/openapi.yaml" in request["body"]
+    assert "Automatic release classification was unavailable" in request["body"]
+    assert "::warning::" in result.stdout
 
 
-def test_failed_classifier_discards_partial_output(publishing):
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "",
+        "not JSON",
+        '{"title":"feat: partial response"}',
+        metadata("feat!: remove the method"),
+        metadata("feat: add the method", changelog=[]),
+    ],
+)
+def test_unusable_metadata_opens_a_draft(publishing, payload):
     publishing.change()
-    (publishing.checkout / ".commit-message").write_text("chore: incomplete classification\n")
-    result = publishing.run(CLASSIFICATION_SUCCEEDED="false")
+    result = publishing.run(PR_METADATA=payload)
     assert result.returncode == 0, result.stderr
     assert git(publishing.remote, "log", "-1", "--format=%s", "sdk/regenerate") == (
-        "feat: regenerate SDK from upstream OpenAPI spec"
+        "chore: sync the Python SDK with the OpenAPI contract"
     )
-    assert not (publishing.checkout / ".commit-message").exists()
+    assert "--draft" in publishing.calls()[-1]["args"]
 
 
 @pytest.mark.parametrize("existing_pr", ["", "42"])
-def test_message_only_is_a_noop(publishing, existing_pr):
-    message = publishing.checkout / ".commit-message"
-    message.write_text("feat: this must not create a PR\n")
-    git(publishing.checkout, "add", ".commit-message")
-    result = publishing.run(TEST_PR_NUMBER=existing_pr)
+def test_metadata_only_is_a_noop(publishing, existing_pr):
+    result = publishing.run(
+        TEST_PR_NUMBER=existing_pr,
+        PR_METADATA=metadata("feat: this must not create a PR"),
+    )
     assert result.returncode == 0, result.stderr
     assert "already match main" in result.stdout
-    assert not message.exists()
     assert [entry["args"][1] for entry in publishing.calls()] == (
         ["list", "close"] if existing_pr else ["list"]
     )
     assert git(publishing.remote, "branch", "--list", "sdk/regenerate") == ""
 
 
-def test_check_noop_clears_stale_message_without_contacting_github(publishing):
-    message = publishing.checkout / ".commit-message"
-    message.write_text("feat: stale classification\n")
-    selected = publishing.check()
+def test_check_noop_ignores_metadata(publishing):
+    selected = publishing.check(PR_METADATA=metadata("feat: stale classification"))
     assert selected == {
         "tree": git(publishing.checkout, "rev-parse", "HEAD^{tree}"),
         "changed": "false",
     }
-    assert not message.exists()
 
 
 @pytest.mark.parametrize(
@@ -360,22 +409,21 @@ def test_check_noop_clears_stale_message_without_contacting_github(publishing):
         ("tests/test_new_contract.py", "true"),
     ],
 )
-def test_classifier_cannot_change_validated_files(publishing, path, include_wrapper):
+def test_metadata_step_cannot_change_validated_files(publishing, path, include_wrapper):
     publishing.change()
     selected = publishing.check(INCLUDE_WRAPPER_CHANGES=include_wrapper)
-    (publishing.checkout / path).write_text("unvalidated classifier edit\n")
-    message = publishing.checkout / ".commit-message"
-    message.write_text("fix: plausible title\n")
+    (publishing.checkout / path).write_text("unvalidated edit\n")
     result = publishing.run(
-        VALIDATED_TREE=selected["tree"], INCLUDE_WRAPPER_CHANGES=include_wrapper
+        VALIDATED_TREE=selected["tree"],
+        INCLUDE_WRAPPER_CHANGES=include_wrapper,
+        PR_METADATA=metadata("fix: plausible title"),
     )
     assert result.returncode != 0
     assert "differ from the validated diff" in result.stderr
-    assert not message.exists()
     assert git(publishing.remote, "branch", "--list", "sdk/regenerate") == ""
 
 
-def test_classifier_cannot_delete_validated_files(publishing):
+def test_metadata_step_cannot_delete_validated_files(publishing):
     publishing.change()
     selected = publishing.check()
     (publishing.checkout / "phenostore/gen/client.py").unlink()

@@ -29,6 +29,8 @@ from pathlib import Path
 args = sys.argv[1:]
 with Path(os.environ["TEST_UV_CALLS"]).open("a") as stream:
     stream.write(json.dumps(args) + "\\n")
+if args[0] == "add" and "openapi-python-client" in args:
+    assert os.environ["UV_CONSTRAINT"] == "tools/generator-constraints.txt"
 if args == ["run", "--locked", "pytest"] and os.environ.get("TEST_INCOMPATIBLE"):
     print("SDK contract tests failed", file=sys.stderr)
     raise SystemExit(1)

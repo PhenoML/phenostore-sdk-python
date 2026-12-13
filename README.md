@@ -152,11 +152,11 @@ Generator dependencies are pinned separately in `tools/pyproject.toml` and `tool
 
 CI tests Python 3.11–3.15, checks formatting/types and regeneration, and builds a wheel and source distribution. CI and regeneration use the pinned `astral-sh/setup-uv` action to install a specific uv version and cache dependencies using both lockfiles, with separate caches for each Python version. The regeneration workflow accepts the same `spec-updated` repository dispatch payload as the Go SDK (`spec_b64`, `spec_sha`) and opens a PR after validation. Configure the upstream dispatcher to include this repository to enable automatic spec updates. A manual workflow run regenerates from the committed spec. Approve pending PR workflows for PRs opened with `GITHUB_TOKEN` or dispatch CI manually on the PR branch.
 
-SDK runtime dependencies live in `[project.dependencies]`; development tools live in `[dependency-groups].dev` and are not installed by SDK consumers. Dependabot groups root Python dependency updates together monthly, with a 14-day cooldown. Grouped GitHub Actions updates also run monthly, with a 30-day cooldown. Generator dependencies are maintained separately under `tools/`, without package-name lists in the Dependabot configuration. Security updates use a root Python group (including vulnerable transitive dependencies) and a separate generator group.
+SDK runtime dependencies live in `[project.dependencies]`; development tools live in `[dependency-groups].dev` and are not installed by SDK consumers. Dependabot groups root Python dependency updates together monthly, with a 14-day cooldown. Grouped GitHub Actions updates also run monthly, with a 30-day cooldown. Generator dependencies are maintained separately under `tools/`, without package-name lists in the Dependabot configuration. Security updates are grouped separately for the root and generator projects. The audit workflow also runs `uv audit --locked` on both projects weekly, on lockfile PRs and on demand.
 
-As in the Go SDK, routine generator upgrades use a monthly/manual **Update SDK generator** workflow instead of dependency-only Dependabot PRs. It runs `make update-generator` on Python 3.11 to upgrade and pin the generator and formatter, regenerate the SDK, and run `make test lint check-generated build` before opening a maintenance PR. An existing maintenance PR prevents duplicates; compatibility failures stop the workflow without opening a PR. Review generated API changes and run CI manually on the maintenance branch for the full Python matrix before merging, since `GITHUB_TOKEN` PRs do not trigger PR workflows automatically.
+As in the Go SDK, routine generator upgrades use a monthly/manual **Update SDK generator** workflow instead of dependency-only Dependabot PRs. It runs `make update-generator` on Python 3.11 to upgrade and pin the generator and formatter, regenerate the SDK, and run `make test lint check-generated build` before opening a maintenance PR. An existing maintenance PR prevents duplicates; compatibility failures stop the workflow without opening a PR. Review generated API changes and check the full Python matrix before merging.
 
-To upgrade locally, run `make update-generator` for the latest generator and formatter, or `make update-generator GENERATOR_VERSION=0.29.1` for a specific generator release and the latest formatter. Both commands retain exact tooling pins and the Python 3.11 minimum, regenerate, and run the full validation. In the manual workflow, set the optional `version` input to a release number or leave it as `latest`; scheduled runs always select `latest`. For example:
+Generator 0.30 switched to `httpx2`. The wrapper, authentication and exceptions use `httpx`, so `latest` selects the newest compatible generator below 0.30. Run `make update-generator` for this default, or `make update-generator GENERATOR_VERSION=0.29.1` for a specific generator release and the latest formatter. Both commands retain exact tooling pins and the Python 3.11 minimum, regenerate, and run the full validation. In the manual workflow, set the optional `version` input to a release number or leave it as `latest`; scheduled runs always select `latest`. For example:
 
 ```sh
 gh workflow run update-generator.yml --ref main -f version=0.29.1
@@ -164,17 +164,37 @@ gh workflow run update-generator.yml --ref main -f version=0.29.1
 
 Commit the tooling manifest, lockfile, and generated changes together. Dependabot generator security PRs remain enabled and need the same regeneration and validation before merging.
 
-Regeneration PRs are created and updated with `git` and the GitHub CLI (`gh`), using the automation-owned `sdk/regenerate` branch. If the regenerated client fails compatibility checks, a pinned Claude Code action attempts to adapt the handwritten wrapper, tests, examples, and README. The full checks must then pass before those adaptations are included in the PR. The imported spec and generated files must not be edited by the agent. If an upstream `repository_dispatch` produces no changes relative to `main`, an existing regeneration PR is closed. Manual no-change runs, and runs without event context, leave any pending upstream PR and its branch untouched; manual runs with changes still create or update the PR. Branch updates use an explicit force-with-lease check, so a concurrent push causes the workflow to fail instead of overwriting it.
+If compatibility checks fail, Claude may adapt the handwritten wrapper,
+tests, examples and README. All checks must pass again before publication.
 
-After validation, the workflow stages only the selected spec, generated code, and explicitly included wrapper changes. For a nonempty diff, Sonnet proposes a Conventional Commit title, summary, changelog, and migration guidance for breaking changes. The workflow adds source and testing details and uses the same title for the commit and PR. Release Please generates the versioned `CHANGELOG.md` from commits on `main`. If you edit the PR title, carry the reviewed title over to the squash commit subject.
+The [shared actions](https://github.com/PhenoML/sdk-shared-actions#phenostore-sdk-automation)
+maintain one regeneration PR on `sdk/regenerate`. An upstream dispatch closes
+an obsolete PR when the SDK and spec match `main`. A manual run uses the
+committed spec and cannot replace a pending regeneration PR.
 
-If metadata generation fails or returns invalid output, the workflow uses a provisional `chore:` title, the upstream title when available, and a staged diff summary. New fallback PRs open as drafts. Updates preserve an existing PR's review status. Publication checks that the selected Git tree still matches the SDK changes validated before metadata generation.
+Spec-only updates keep the bundled contract current with a `chore:` title.
+Tooling-only upgrades also use `chore:`. For SDK changes, Sonnet proposes a
+Conventional Commit title, summary, changelog and any required migration steps.
+Publication checks that the staged tree still matches the validated changes.
+Invalid metadata opens a new draft with a provisional `chore:` title. Updates
+preserve the existing PR's review status.
 
-Both wrapper adaptation and PR metadata generation authenticate to Anthropic with GitHub Actions OIDC through [Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation). The organization, federation rule, service account, and workspace IDs are configured directly in `.github/workflows/generate.yml`. These are public identifiers; authentication uses the workflow's OIDC token, so no Anthropic API key or Actions variables are needed. No-op regeneration skips metadata generation.
+Review the title before squash merging. While the SDK is below 1.0,
+`feat:` and `fix:` trigger patch releases and `feat!:` triggers a minor
+release. Use `ci:` or `chore:` for workflow changes. Approve pending CI
+workflows or dispatch CI on the PR branch before merging.
 
-In the Anthropic Console, an organization admin/owner registers the GitHub issuer `https://token.actions.githubusercontent.com` in discovery mode, creates a service account with access to the chosen workspace, and creates a federation rule for that account. Use audience `https://api.anthropic.com`, scope `workspace:developer`, and subject `repo:PhenoML/phenostore-sdk-python:ref:refs/heads/main`. Limit the rule to repository `PhenoML/phenostore-sdk-python`, ref `refs/heads/main`, workflow `.github/workflows/generate.yml`, and **both** event names `repository_dispatch` and `workflow_dispatch`, as described in the [GitHub Actions federation guide](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions). The configured rule is `fdrl_015y7fnTfQ77N6Rpu2yqKfgW`; its claims must be verified or updated in the Console separately from repository changes. The Console's “Connect workload” wizard can create these resources together. Manual workflow runs must use `main` to match this identity. Git operations and PR creation continue to use the workflow's built-in `GITHUB_TOKEN`.
+Claude uses Anthropic workload identity federation. On `refs/heads/main`,
+authorize `generate.yml` for `repository_dispatch` and `workflow_dispatch`,
+and `update-generator.yml` for `schedule` and `workflow_dispatch`. The caller
+supplies its repository-specific federation rule ID. The shared actions
+supply the organization, workspace and service account IDs. Enable debug
+logging for Claude diagnostics and start a fresh run after workflow changes.
 
-Both Claude steps explicitly pass `show_full_output: ${{ runner.debug == '1' }}`: debug runs receive `true` and include Claude's diagnostic output, while normal runs receive `false` and retain redaction. Re-running an old workflow run uses its original workflow commit. After merging workflow changes, trigger a **new** run to verify them, including a new upstream dispatch and a manual run on `main`; enable debug logging to inspect authentication failures.
+Use audience `https://api.anthropic.com`, scope `workspace:developer` and
+subject `repo:PhenoML/phenostore-sdk-python:ref:refs/heads/main` when
+[configuring federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions).
+Git operations use the built-in `GITHUB_TOKEN`.
 
 ## Releases and PyPI publishing
 

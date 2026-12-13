@@ -7,10 +7,10 @@ updates:
     cooldown:
       default-days: 14
     groups:
-      python:
+      sdk-dependencies:
         patterns: ["*"]
       # Cover vulnerable transitive dependencies as well as direct ones.
-      python-security:
+      sdk-security:
         applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: uv
@@ -31,5 +31,5 @@ updates:
     cooldown:
       default-days: 30
     groups:
-      actions:
+      github-actions:
         patterns: ["*"]

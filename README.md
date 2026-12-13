@@ -146,11 +146,11 @@ make generate
 make test lint check-generated build
 ```
 
-`api/openapi.yaml` was initially imported verbatim from the Go SDK at commit `dc11a82650f4e75dbbd3f7e8cdc292193e3056c8` (the upstream API contract). Subsequent updates arrive through the regeneration workflow. Do not edit it here; change the Phenostore API upstream. `phenostore/gen/` is generated with [openapi-python-client](https://github.com/openapi-generators/openapi-python-client); never edit generated files by hand.
+`api/openapi.yaml` is the public OpenAPI contract. The regeneration workflow imports it automatically. Do not edit it here; change the Phenostore API upstream. `phenostore/gen/` is generated with [openapi-python-client](https://github.com/openapi-generators/openapi-python-client); never edit generated files by hand.
 
 Generator dependencies are pinned separately in `tools/pyproject.toml` and `tools/uv.lock` and are not runtime dependencies. The generator temporarily removes duplicate request-body encodings for identical schemas to work around a multi-media-type bug in 0.29.1, retaining the first media type (FHIR JSON). It never changes the imported spec. Formatting is isolated from local settings. `make check-generated` regenerates in a temporary directory and compares every generated file without changing the checkout.
 
-CI tests Python 3.11–3.15, checks formatting/types and regeneration, and builds a wheel and source distribution. CI and regeneration use the pinned `astral-sh/setup-uv` action to install a specific uv version and cache dependencies using both lockfiles, with separate caches for each Python version. The regeneration workflow accepts the same `spec-updated` repository dispatch payload as the Go SDK (`spec_b64`, `spec_sha`) and opens a PR after validation. Configure the upstream dispatcher to include this repository to enable automatic spec updates. A manual workflow run regenerates from the committed spec. Approve pending PR workflows for PRs opened with `GITHUB_TOKEN` or dispatch CI manually on the PR branch.
+CI tests Python 3.11–3.15, checks formatting/types and regeneration, and builds a wheel and source distribution. CI and regeneration use the pinned `astral-sh/setup-uv` action to install a specific uv version and cache dependencies using both lockfiles, with separate caches for each Python version. When the OpenAPI contract changes, the workflow regenerates the SDK and opens a PR after validation. A manual workflow run uses the committed spec.
 
 SDK runtime dependencies live in `[project.dependencies]`; development tools live in `[dependency-groups].dev` and are not installed by SDK consumers. Dependabot groups root Python dependency updates together monthly, with a 14-day cooldown. Grouped GitHub Actions updates also run monthly, with a 30-day cooldown. Generator dependencies are maintained separately under `tools/`, without package-name lists in the Dependabot configuration. Security updates are grouped separately for the root and generator projects. The audit workflow also runs `uv audit --locked` on both projects weekly, on lockfile PRs and on demand.
 
@@ -184,25 +184,15 @@ Review the title before squash merging. While the SDK is below 1.0,
 release. Use `ci:` or `chore:` for workflow changes. Approve pending CI
 workflows or dispatch CI on the PR branch before merging.
 
-Claude uses Anthropic workload identity federation. On `refs/heads/main`,
-authorize `generate.yml` for `repository_dispatch` and `workflow_dispatch`,
-and `update-generator.yml` for `schedule` and `workflow_dispatch`. The caller
-supplies its repository-specific federation rule ID. The shared actions
-supply the organization, workspace and service account IDs. Enable debug
-logging for Claude diagnostics and start a fresh run after workflow changes.
-
-Use audience `https://api.anthropic.com`, scope `workspace:developer` and
-subject `repo:PhenoML/phenostore-sdk-python:ref:refs/heads/main` when
-[configuring federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions).
-Git operations use the built-in `GITHUB_TOKEN`.
+Claude authenticates with short-lived credentials through GitHub Actions
+OIDC. The workflow verifies the SHA-256 digest of each incoming OpenAPI
+file and bases the PR description on the staged SDK changes.
 
 ## Releases and PyPI publishing
 
 Release Please prepares version/changelog PRs after conventional commits reach `main`. Merging a release PR creates a GitHub release and starts package publication in the same `release-please.yml` workflow. Ordinary pushes that do not create a release do not publish a package.
 
 The build job checks out the exact released commit, verifies that the package versions match the release, runs the tests/lint/generation checks, and builds the wheel and source distribution. It installs and smoke tests both distributions in isolated environments before handing them to a separate publish job. Only the publish job can request an OIDC token; it runs in the `pypi` GitHub environment and uploads with `uv publish --trusted-publishing always`. No stored PyPI API token is required.
-
-The PyPI Trusted Publisher must identify owner `PhenoML`, repository `phenostore-sdk-python`, workflow filename `release-please.yml`, and environment `pypi`. For the first upload, configure a pending publisher for project `phenostore-sdk-python`. GitHub creates the referenced environment on first use if it does not already exist.
 
 If an upload fails, re-run the failed jobs in that workflow run. The publisher checks PyPI for files already uploaded, allowing a partially completed upload to be retried. Re-running the entire workflow may not publish because Release Please only signals a newly created release once.
 

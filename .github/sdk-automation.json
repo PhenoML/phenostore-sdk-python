@@ -1,6 +1,5 @@
 {
   "name": "Python",
-  "upstream": "https://github.com/PhenoML/phenostore",
   "generated": [
     "phenostore/gen/*"
   ],

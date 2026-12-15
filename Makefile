@@ -15,7 +15,9 @@ update-generator:
 	$(UV) remove --project tools --frozen openapi-python-client ruff
 	@set -eu; \
 	generator=openapi-python-client; \
-	if [ "$$GENERATOR_VERSION" != latest ]; then \
+	if [ "$$GENERATOR_VERSION" = latest ]; then \
+		export UV_CONSTRAINT=tools/generator-constraints.txt; \
+	else \
 		generator="openapi-python-client==$$GENERATOR_VERSION"; \
 	fi; \
 	$(UV) add --project tools --bounds exact --upgrade "$$generator" ruff

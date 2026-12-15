@@ -1,0 +1,2 @@
+# 0.30 generates httpx2 clients. The wrapper, auth and exceptions use httpx.
+openapi-python-client<0.30

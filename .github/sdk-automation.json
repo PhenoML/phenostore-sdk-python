@@ -1,0 +1,31 @@
+{
+  "name": "Python",
+  "federation_rule_id": "fdrl_015y7fnTfQ77N6Rpu2yqKfgW",
+  "generated": [
+    "phenostore/gen/*"
+  ],
+  "maintenance": [
+    "tools/pyproject.toml",
+    "tools/uv.lock"
+  ],
+  "adaptation": {
+    "include": [
+      "phenostore/*",
+      "examples/*",
+      "README.md",
+      "tests/*"
+    ],
+    "tools": [
+      "make",
+      "uv"
+    ]
+  },
+  "release": {
+    "include": [
+      "phenostore/*",
+      "pyproject.toml",
+      "uv.lock"
+    ],
+    "exclude": []
+  }
+}

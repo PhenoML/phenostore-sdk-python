@@ -7,14 +7,16 @@ updates:
     cooldown:
       default-days: 14
     groups:
-      python:
+      sdk-dependencies:
         patterns: ["*"]
       # Cover vulnerable transitive dependencies as well as direct ones.
-      python-security:
+      sdk-security:
         applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: uv
     directory: /tools
+    commit-message:
+      prefix: "chore"
     schedule:
       interval: monthly
     # Routine upgrades must regenerate and validate the SDK in the same PR.
@@ -26,10 +28,12 @@ updates:
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
+    commit-message:
+      prefix: "chore"
     schedule:
       interval: monthly
     cooldown:
       default-days: 30
     groups:
-      actions:
+      github-actions:
         patterns: ["*"]

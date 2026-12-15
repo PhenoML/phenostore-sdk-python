@@ -19,7 +19,7 @@ jobs:
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: PhenoML/sdk-shared-actions/validate-sdk-policy@4841ed53d7442d25bf1454263051051d42254f12
+      - uses: PhenoML/sdk-shared-actions/validate-sdk-policy@6b585a6815a494864eb97d2d4fe6902f3493890e # 1.4.0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}

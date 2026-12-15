@@ -1,5 +1,15 @@
 {
+  "phenostore/gen/api/fhir/read_resource.py": {
+    "generated": true,
+    "adaptable": false,
+    "release": true
+  },
   "phenostore/gen/client.py": {
+    "generated": true,
+    "adaptable": false,
+    "release": true
+  },
+  "phenostore/gen/models/bundle.py": {
     "generated": true,
     "adaptable": false,
     "release": true
@@ -8,6 +18,11 @@
     "generated": false,
     "adaptable": true,
     "release": true
+  },
+  "examples/basic/main.py": {
+    "generated": false,
+    "adaptable": true,
+    "release": false
   },
   "tests/test_client.py": {
     "generated": false,
